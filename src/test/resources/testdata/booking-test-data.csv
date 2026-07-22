@@ -1,0 +1,6 @@
+firstname	lastname	totalprice	depositpaid	checkin	checkout	additionalneeds
+John	Smith	120	TRUE	1/1/2026	1/5/2026	Breakfast
+Mary	Johnson	250	FALSE	2/10/2026	2/15/2026	Late checkout
+Aarav	Patel	99	TRUE	3/1/2026	3/3/2026	Vegetarian meal
+Sakura	Tanaka	500	TRUE	4/12/2026	4/20/2026	Airport pickup
+Zoë	O'Connor	175	FALSE	5/1/2026	5/6/2026	Extra pillows

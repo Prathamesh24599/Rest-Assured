@@ -1,0 +1,91 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version, for example v1.0.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  packages: read
+
+jobs:
+  release:
+    name: Verify and create release
+    runs-on: ubuntu-latest
+
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve manual release tag
+        if: github.event_name == 'workflow_dispatch'
+        run: echo "RELEASE_TAG=${{ inputs.version }}" >> "$GITHUB_ENV"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Run smoke suite
+        env:
+          API_BASE_URI: ${{ secrets.API_BASE_URI }}
+          API_AUTH_USERNAME: ${{ secrets.API_AUTH_USERNAME }}
+          API_AUTH_PASSWORD: ${{ secrets.API_AUTH_PASSWORD }}
+        run: mvn clean test -Papi-smoke -Denv=local
+
+      - name: Generate GitHub-style summary
+        if: always()
+        run: python3 .github/scripts/surefire_summary.py api-smoke local
+
+      - name: Generate Allure report
+        if: always()
+        run: mvn allure:report
+
+      - name: Publish OpenAPI contract
+        env:
+          CONTRACT_REGISTRY_URL: ${{ secrets.CONTRACT_REGISTRY_URL }}
+          CONTRACT_REGISTRY_TOKEN: ${{ secrets.CONTRACT_REGISTRY_TOKEN }}
+          CONTRACT_SERVICE_NAME: restful-booker
+          CONTRACT_VERSION: ${{ env.RELEASE_TAG }}
+          OPENAPI_SPEC_PATH: src/test/resources/openapi/restful-booker-openapi.yaml
+        run: python3 scripts/publish_contract.py
+
+      - name: Package release artifacts
+        if: always()
+        run: |
+          mkdir -p release-artifacts
+          cp -r target/surefire-reports release-artifacts/ || true
+          cp -r target/api-timing release-artifacts/ || true
+          cp -r target/api-failures release-artifacts/ || true
+          cp -r target/allure-results release-artifacts/ || true
+          cp -r target/site/allure-maven-plugin release-artifacts/allure-report || true
+          cp -r target/extent-reports release-artifacts/ || true
+          cp github-step-summary.md release-artifacts/github-step-summary.md || true
+          tar -czf api-test-artifacts-${RELEASE_TAG}.tar.gz release-artifacts
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${RELEASE_TAG}" \
+            api-test-artifacts-${RELEASE_TAG}.tar.gz \
+            --title "${RELEASE_TAG}" \
+            --generate-notes
+
+      - name: Print release details
+        run: |
+          echo "Created release ${RELEASE_TAG}"
+          echo "Docker image tag should be:"
+          echo "ghcr.io/${{ github.repository }}/api-automation-tests:${RELEASE_TAG#v}"

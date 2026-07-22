@@ -1,0 +1,59 @@
+{
+  "default": {
+    "name": "Default",
+    "slackSecretName": "SLACK_WEBHOOK_DEFAULT"
+  },
+  "routes": [
+    {
+      "name": "Security Team",
+      "match": {
+        "workflow": "OWASP ZAP Security Scan"
+      },
+      "slackSecretName": "SLACK_WEBHOOK_SECURITY"
+    },
+    {
+      "name": "Auth Team",
+      "match": {
+        "suite": "api-smoke",
+        "textContains": [
+          "AuthTests",
+          "Authentication",
+          "401",
+          "403",
+          "token",
+          "auth"
+        ]
+      },
+      "slackSecretName": "SLACK_WEBHOOK_AUTH"
+    },
+    {
+      "name": "Booking Team",
+      "match": {
+        "textContains": [
+          "Booking",
+          "/booking",
+          "BookingCrudTests",
+          "BookingLifecycleE2ETests"
+        ]
+      },
+      "slackSecretName": "SLACK_WEBHOOK_BOOKING"
+    },
+    {
+      "name": "Release Team",
+      "match": {
+        "environment": "stage"
+      },
+      "slackSecretName": "SLACK_WEBHOOK_RELEASE"
+    },
+    {
+      "name": "Failure Channel",
+      "match": {
+        "statuses": [
+          "failure",
+          "cancelled"
+        ]
+      },
+      "slackSecretName": "SLACK_WEBHOOK_DEFAULT"
+    }
+  ]
+}

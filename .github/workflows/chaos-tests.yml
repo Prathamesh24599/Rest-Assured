@@ -1,0 +1,82 @@
+name: Chaos Tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_environment:
+        description: "Target environment"
+        required: true
+        default: "stage"
+        type: choice
+        options:
+          - qa
+          - stage
+      experiment:
+        description: "Chaos experiment"
+        required: true
+        default: "pod-delete"
+        type: choice
+        options:
+          - pod-delete
+          - network-latency
+
+permissions:
+  contents: read
+
+jobs:
+  chaos:
+    name: Run controlled chaos validation
+    runs-on: ubuntu-latest
+
+    env:
+      TARGET_ENVIRONMENT: ${{ inputs.target_environment }}
+      SUITE_NAME: api-smoke
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Pre-chaos validation
+        env:
+          API_BASE_URI: ${{ secrets.API_BASE_URI }}
+          API_AUTH_USERNAME: ${{ secrets.API_AUTH_USERNAME }}
+          API_AUTH_PASSWORD: ${{ secrets.API_AUTH_PASSWORD }}
+        run: mvn clean test -Papi-smoke -Denv=${{ env.TARGET_ENVIRONMENT }}
+
+      - name: Configure kubectl
+        run: |
+          mkdir -p "$HOME/.kube"
+          echo "${{ secrets.KUBE_CONFIG }}" > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+
+      - name: Apply pod delete chaos
+        if: inputs.experiment == 'pod-delete'
+        run: kubectl apply -f chaos/litmus/pod-delete-chaosengine.yaml
+
+      - name: Apply network latency chaos
+        if: inputs.experiment == 'network-latency'
+        run: kubectl apply -f chaos/litmus/network-latency-chaosengine.yaml
+
+      - name: Wait for chaos experiment
+        run: sleep 90
+
+      - name: Post-chaos validation
+        if: always()
+        env:
+          API_BASE_URI: ${{ secrets.API_BASE_URI }}
+          API_AUTH_USERNAME: ${{ secrets.API_AUTH_USERNAME }}
+          API_AUTH_PASSWORD: ${{ secrets.API_AUTH_PASSWORD }}
+        run: mvn clean test -Papi-smoke -Denv=${{ env.TARGET_ENVIRONMENT }}
+
+      - name: Cleanup chaos resources
+        if: always()
+        run: |
+          kubectl delete -f chaos/litmus/pod-delete-chaosengine.yaml --ignore-not-found=true
+          kubectl delete -f chaos/litmus/network-latency-chaosengine.yaml --ignore-not-found=true

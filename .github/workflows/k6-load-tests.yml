@@ -1,0 +1,36 @@
+name: k6 Load Tests
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 4 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  k6-load:
+    name: Run k6 load tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up k6
+        uses: grafana/setup-k6-action@v1
+
+      - name: Run k6 tests
+        uses: grafana/run-k6-action@v1
+        with:
+          path: performance/k6/*.js
+        env:
+          API_BASE_URI: ${{ secrets.API_BASE_URI }}
+
+      - name: Upload k6 artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-load-test-artifacts
+          path: performance/k6
+          if-no-files-found: warn

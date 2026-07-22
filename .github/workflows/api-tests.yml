@@ -1,0 +1,164 @@
+name: API Tests
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+    inputs:
+      suite_name:
+        description: "Maven test profile"
+        required: true
+        default: "api-smoke"
+        type: choice
+        options:
+          - api-smoke
+          - api-crud
+          - api-contract
+          - api-negative
+          - api-regression
+          - api-regression-parallel
+      target_environment:
+        description: "Target environment"
+        required: true
+        default: "local"
+        type: choice
+        options:
+          - local
+          - qa
+          - stage
+          - mock
+  schedule:
+    - cron: "0 2 * * *"
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  SUITE_NAME: ${{ inputs.suite_name || 'api-smoke' }}
+  TARGET_ENVIRONMENT: ${{ inputs.target_environment || 'local' }}
+
+  SLOWEST_TEST_LIMIT: "5"
+  SLOW_API_REQUEST_LIMIT: "10"
+  ENDPOINT_TIMING_LIMIT: "10"
+
+  SLOW_TEST_THRESHOLD_SECONDS: "10"
+  FAIL_ON_SLOW_TESTS: "false"
+
+  SUITE_DURATION_THRESHOLD_SECONDS: "120"
+  FAIL_ON_SLOW_SUITE: "false"
+
+  ENDPOINT_TIMING_REGRESSION_PERCENT: "50"
+
+jobs:
+  api-tests:
+    name: Run ${{ env.SUITE_NAME }} on ${{ env.TARGET_ENVIRONMENT }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Restore endpoint timing baseline
+        uses: actions/cache/restore@v4
+        with:
+          path: .ci-history/endpoint-timing-baseline.json
+          key: endpoint-timing-${{ github.ref_name }}-${{ github.run_id }}
+          restore-keys: |
+            endpoint-timing-${{ github.ref_name }}-
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Provision test environment
+        env:
+          ENV_PROVISIONER_URL: ${{ secrets.ENV_PROVISIONER_URL }}
+          ENV_PROVISIONER_TOKEN: ${{ secrets.ENV_PROVISIONER_TOKEN }}
+        run: python3 scripts/provision_environment.py
+
+      - name: Run API tests
+        env:
+          API_BASE_URI: ${{ secrets.API_BASE_URI }}
+          API_AUTH_USERNAME: ${{ secrets.API_AUTH_USERNAME }}
+          API_AUTH_PASSWORD: ${{ secrets.API_AUTH_PASSWORD }}
+          TEST_DATA_SEED_API_KEY: ${{ secrets.TEST_DATA_SEED_API_KEY }}
+        run: mvn clean test -P${{ env.SUITE_NAME }} -Denv=${{ env.TARGET_ENVIRONMENT }}
+
+      - name: Generate GitHub step summary
+        if: always()
+        run: python3 .github/scripts/surefire_summary.py ${{ env.SUITE_NAME }} ${{ env.TARGET_ENVIRONMENT }}
+
+      - name: Generate Allure report
+        if: always()
+        run: mvn allure:report
+
+      - name: Prepare endpoint timing baseline for next run
+        if: always()
+        run: |
+          mkdir -p .ci-history
+          if [ -f .ci-history/endpoint-timing-current.json ]; then
+            cp .ci-history/endpoint-timing-current.json .ci-history/endpoint-timing-baseline.json
+          fi
+
+      - name: Save endpoint timing baseline
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .ci-history/endpoint-timing-baseline.json
+          key: endpoint-timing-${{ github.ref_name }}-${{ github.run_id }}
+
+      - name: Install CI Python dependencies
+        if: always()
+        run: |
+          if [ -f requirements-ci.txt ]; then
+            pip install -r requirements-ci.txt
+          fi
+
+      - name: Store performance baseline in external DB
+        if: always()
+        env:
+          PERFORMANCE_DB_URL: ${{ secrets.PERFORMANCE_DB_URL }}
+        run: python3 scripts/store_performance_baseline.py
+
+      - name: Deprovision test environment
+        if: always()
+        env:
+          ENV_PROVISIONER_URL: ${{ secrets.ENV_PROVISIONER_URL }}
+          ENV_PROVISIONER_TOKEN: ${{ secrets.ENV_PROVISIONER_TOKEN }}
+        run: python3 scripts/deprovision_environment.py
+
+      - name: Send routed notification
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          SLACK_WEBHOOK_DEFAULT: ${{ secrets.SLACK_WEBHOOK_DEFAULT }}
+          SLACK_WEBHOOK_AUTH: ${{ secrets.SLACK_WEBHOOK_AUTH }}
+          SLACK_WEBHOOK_BOOKING: ${{ secrets.SLACK_WEBHOOK_BOOKING }}
+          SLACK_WEBHOOK_RELEASE: ${{ secrets.SLACK_WEBHOOK_RELEASE }}
+          SLACK_WEBHOOK_SECURITY: ${{ secrets.SLACK_WEBHOOK_SECURITY }}
+        run: python3 scripts/send_routed_notification.py
+
+      - name: Upload test artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-artifacts-${{ env.SUITE_NAME }}-${{ env.TARGET_ENVIRONMENT }}
+          path: |
+            target/surefire-reports
+            target/api-timing
+            target/api-failures
+            target/allure-results
+            target/site/allure-maven-plugin
+            target/extent-reports
+            github-step-summary.md
+            .ci-history/endpoint-timing-current.json
+          if-no-files-found: warn

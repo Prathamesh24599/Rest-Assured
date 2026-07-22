@@ -1,0 +1,31 @@
+services:
+  wiremock:
+    image: wiremock/wiremock:latest
+    ports:
+      - "8089:8080"
+    volumes:
+      - ./wiremock:/home/wiremock
+
+  api-tests:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        USER_ID: ${USER_ID:-1000}
+        GROUP_ID: ${GROUP_ID:-1000}
+    depends_on:
+      - wiremock
+    environment:
+      ENV: mock
+      API_BASE_URI: http://wiremock:8080
+      API_AUTH_USERNAME: admin
+      API_AUTH_PASSWORD: password123
+      API_LOGGING_ENABLED: "true"
+      API_LOGGING_REQUEST_ENABLED: "true"
+      API_LOGGING_RESPONSE_ENABLED: "true"
+      API_TIMING_ENABLED: "true"
+      API_TIMING_SLOW_THRESHOLD_MS: "2000"
+      API_TIMING_FAIL_ON_SLOW_REQUEST: "false"
+    volumes:
+      - ./docker-test-output:/workspace/target
+    command: mvn clean test -Papi-mock-smoke -Denv=mock

@@ -1,0 +1,59 @@
+name: Canary Validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_environment:
+        description: "Environment"
+        required: true
+        default: "prod"
+        type: choice
+        options:
+          - stage
+          - prod
+
+permissions:
+  contents: read
+
+jobs:
+  canary:
+    name: Production-safe canary validation
+    runs-on: ubuntu-latest
+
+    environment:
+      name: ${{ inputs.target_environment }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure kubectl
+        run: |
+          mkdir -p "$HOME/.kube"
+          echo "${{ secrets.KUBE_CONFIG }}" > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+
+      - name: Apply canary rollout
+        run: |
+          kubectl apply -f canary/analysis-template.yaml
+          kubectl apply -f canary/argo-rollout.yaml
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Run read-only synthetic validation
+        env:
+          API_BASE_URI: ${{ secrets.API_BASE_URI }}
+          API_AUTH_USERNAME: ${{ secrets.API_AUTH_USERNAME }}
+          API_AUTH_PASSWORD: ${{ secrets.API_AUTH_PASSWORD }}
+        run: |
+          mvn clean test -Papi-smoke -Denv=${{ inputs.target_environment }} \
+            -Dapi.read.only.mode=true
+
+      - name: Watch rollout
+        run: |
+          kubectl argo rollouts get rollout booking-api --watch

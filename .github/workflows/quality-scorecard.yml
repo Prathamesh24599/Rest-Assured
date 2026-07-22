@@ -1,0 +1,50 @@
+name: Quality Scorecard
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  scorecard:
+    name: Generate quality scorecard
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Restore endpoint timing baseline
+        uses: actions/cache/restore@v4
+        with:
+          path: .ci-history/endpoint-timing-current.json
+          key: endpoint-timing-${{ github.ref_name }}-${{ github.run_id }}
+          restore-keys: |
+            endpoint-timing-${{ github.ref_name }}-
+
+      - name: Restore flaky test history
+        uses: actions/cache/restore@v4
+        with:
+          path: .ci-history/test-history.json
+          key: test-history-${{ github.ref_name }}-${{ github.run_id }}
+          restore-keys: |
+            test-history-${{ github.ref_name }}-
+
+      - name: Generate scorecard
+        run: python3 scripts/generate_quality_scorecard.py
+
+      - name: Export quality metrics
+        run: python3 scripts/export_quality_metrics.py
+
+      - name: Upload scorecard
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-scorecard
+          path: |
+            target/quality-scorecard.json
+            target/quality-scorecard.md
+            target/quality-metrics.json
+          if-no-files-found: warn

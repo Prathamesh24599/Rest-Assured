@@ -1,0 +1,58 @@
+name: Pact Contract Tests
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pact:
+    name: Run Pact consumer/provider tests
+    runs-on: ubuntu-latest
+
+    env:
+      PACT_BROKER_BASE_URL: ${{ secrets.PACT_BROKER_BASE_URL }}
+      PACT_BROKER_TOKEN: ${{ secrets.PACT_BROKER_TOKEN }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Run Pact consumer tests
+        run: mvn test -Ppact-consumer
+
+      - name: Publish Pact contracts
+        if: env.PACT_BROKER_BASE_URL != ''
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/workspace" \
+            -w /workspace \
+            pactfoundation/pact-cli:latest \
+            broker publish target/pacts \
+            --consumer-app-version "${{ github.sha }}" \
+            --broker-base-url "$PACT_BROKER_BASE_URL" \
+            --broker-token "$PACT_BROKER_TOKEN"
+
+      - name: Run Pact provider verification
+        env:
+          API_BASE_URI: ${{ secrets.API_BASE_URI }}
+        run: mvn test -Ppact-provider
+
+      - name: Can I deploy
+        if: env.PACT_BROKER_BASE_URL != ''
+        run: |
+          docker run --rm pactfoundation/pact-cli:latest \
+            broker can-i-deploy \
+            --pacticipant booking-api \
+            --version ${{ github.sha }} \
+            --broker-base-url "$PACT_BROKER_BASE_URL" \
+            --broker-token "$PACT_BROKER_TOKEN"

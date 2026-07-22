@@ -1,0 +1,46 @@
+# Maven / Java
+target/
+*.class
+*.jar
+*.war
+*.ear
+
+# Logs
+*.log
+logs/
+
+# Local generated summaries
+github-step-summary.md
+
+# Docker output
+docker-test-output/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Allure / Extent generated outputs
+allure-results/
+allure-report/
+extent-report/
+
+# CI local history
+.ci-history/
+
+# Environment / secrets
+.env
+*.env
+secrets.properties
+
+# Temporary files
+tmp/
+temp/
+*.tmp

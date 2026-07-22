@@ -1,0 +1,23 @@
+services:
+  api-tests:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        USER_ID: ${USER_ID:-1000}
+        GROUP_ID: ${GROUP_ID:-1000}
+    image: api-automation-tests
+    environment:
+      ENV: local
+      API_BASE_URI: https://restful-booker.herokuapp.com
+      API_AUTH_USERNAME: admin
+      API_AUTH_PASSWORD: password123
+      API_LOGGING_ENABLED: "true"
+      API_LOGGING_REQUEST_ENABLED: "true"
+      API_LOGGING_RESPONSE_ENABLED: "true"
+      API_TIMING_ENABLED: "true"
+      API_TIMING_SLOW_THRESHOLD_MS: "2000"
+      API_TIMING_FAIL_ON_SLOW_REQUEST: "false"
+    volumes:
+      - ./docker-test-output:/workspace/target
+    command: mvn clean test -Papi-smoke -Denv=local

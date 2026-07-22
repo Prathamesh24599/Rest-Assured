@@ -1,0 +1,55 @@
+{
+  "services": [
+    {
+      "service": "booking-api",
+      "team": "Booking Team",
+      "suites": [
+        "api-smoke",
+        "api-crud",
+        "api-regression"
+      ],
+      "endpoints": [
+        "/booking",
+        "/booking/{id}"
+      ],
+      "testNamePatterns": [
+        "Booking",
+        "booking"
+      ],
+      "p95ThresholdMs": 1500
+    },
+    {
+      "service": "auth-api",
+      "team": "Auth Team",
+      "suites": [
+        "api-smoke",
+        "api-regression"
+      ],
+      "endpoints": [
+        "/auth"
+      ],
+      "testNamePatterns": [
+        "Auth",
+        "auth",
+        "Token"
+      ],
+      "p95ThresholdMs": 1000
+    },
+    {
+      "service": "health-api",
+      "team": "Platform Team",
+      "suites": [
+        "api-smoke"
+      ],
+      "endpoints": [
+        "/ping"
+      ],
+      "testNamePatterns": [
+        "Health",
+        "Performance",
+        "ping"
+      ],
+      "p95ThresholdMs": 800
+    }
+  ]
+}

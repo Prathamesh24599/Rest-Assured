@@ -1,0 +1,67 @@
+[
+  {
+    "scenario": "missing firstname",
+    "payload": {
+      "lastname": "Smith",
+      "totalprice": 100,
+      "depositpaid": true,
+      "bookingdates": {
+        "checkin": "2026-01-01",
+        "checkout": "2026-01-02"
+      },
+      "additionalneeds": "Breakfast"
+    }
+  },
+  {
+    "scenario": "missing bookingdates",
+    "payload": {
+      "firstname": "John",
+      "lastname": "Smith",
+      "totalprice": 100,
+      "depositpaid": true,
+      "additionalneeds": "Breakfast"
+    }
+  },
+  {
+    "scenario": "invalid price type",
+    "payload": {
+      "firstname": "John",
+      "lastname": "Smith",
+      "totalprice": "one hundred",
+      "depositpaid": true,
+      "bookingdates": {
+        "checkin": "2026-01-01",
+        "checkout": "2026-01-02"
+      },
+      "additionalneeds": "Breakfast"
+    }
+  },
+  {
+    "scenario": "null values",
+    "payload": {
+      "firstname": null,
+      "lastname": null,
+      "totalprice": null,
+      "depositpaid": null,
+      "bookingdates": {
+        "checkin": null,
+        "checkout": null
+      },
+      "additionalneeds": null
+    }
+  },
+  {
+    "scenario": "empty values",
+    "payload": {
+      "firstname": "",
+      "lastname": "",
+      "totalprice": 0,
+      "depositpaid": false,
+      "bookingdates": {
+        "checkin": "",
+        "checkout": ""
+      },
+      "additionalneeds": ""
+    }
+  }
+]

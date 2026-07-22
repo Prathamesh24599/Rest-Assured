@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>API Quality Dashboard</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <style>
+        :root {
+            --green: #188038;
+            --orange: #f29900;
+            --red: #d93025;
+            --blue: #1a73e8;
+            --gray: #f5f5f5;
+            --border: #dddddd;
+            --text: #202124;
+        }
+
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            color: var(--text);
+            margin: 32px;
+            background: #ffffff;
+        }
+
+        h1 {
+            margin-bottom: 4px;
+        }
+
+        .subtitle {
+            color: #5f6368;
+            margin-bottom: 24px;
+        }
+
+        .cards {
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+            margin-bottom: 24px;
+        }
+
+        .card {
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 16px;
+            min-width: 180px;
+            background: var(--gray);
+        }
+
+        .card-title {
+            font-size: 13px;
+            color: #5f6368;
+            margin-bottom: 8px;
+        }
+
+        .card-value {
+            font-size: 28px;
+            font-weight: bold;
+        }
+
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            margin-top: 16px;
+        }
+
+        th,
+        td {
+            border: 1px solid var(--border);
+            padding: 10px;
+            text-align: left;
+        }
+
+        th {
+            background: var(--gray);
+        }
+
+        .good {
+            color: var(--green);
+            font-weight: bold;
+        }
+
+        .warn {
+            color: var(--orange);
+            font-weight: bold;
+        }
+
+        .bad {
+            color: var(--red);
+            font-weight: bold;
+        }
+
+        .empty {
+            padding: 24px;
+            background: var(--gray);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+        }
+
+        .timestamp {
+            color: #5f6368;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+<h1>API Quality Dashboard</h1>
+<div class="subtitle">
+    Central view of API quality metrics across services and teams.
+</div>
+
+<div class="cards">
+    <div class="card">
+        <div class="card-title">Services</div>
+        <div class="card-value" id="service-count">0</div>
+    </div>
+    <div class="card">
+        <div class="card-title">Average Score</div>
+        <div class="card-value" id="average-score">0</div>
+    </div>
+    <div class="card">
+        <div class="card-title">At Risk</div>
+        <div class="card-value" id="at-risk-count">0</div>
+    </div>
+</div>
+
+<div id="empty-state" class="empty" style="display: none;">
+    No quality metrics found. Publish `dashboard/metrics.json` or generate metrics from scorecards.
+</div>
+
+<table id="metrics-table" style="display: none;">
+    <thead>
+    <tr>
+        <th>Repository</th>
+        <th>Service</th>
+        <th>Team</th>
+        <th>Score</th>
+        <th>Notes</th>
+        <th>Branch</th>
+        <th>Run</th>
+        <th>Timestamp</th>
+    </tr>
+    </thead>
+    <tbody id="metrics-body"></tbody>
+</table>
+
+<script>
+    function scoreClass(score) {
+        if (score >= 90) {
+            return "good";
+        }
+
+        if (score >= 75) {
+            return "warn";
+        }
+
+        return "bad";
+    }
+
+    function safe(value) {
+        if (value === null || value === undefined) {
+            return "";
+        }
+
+        return String(value)
+            .replaceAll("&", "&amp;")
+            .replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;");
+    }
+
+    function render(metrics) {
+        const emptyState = document.getElementById("empty-state");
+        const table = document.getElementById("metrics-table");
+        const body = document.getElementById("metrics-body");
+
+        if (!Array.isArray(metrics) || metrics.length === 0) {
+            emptyState.style.display = "block";
+            table.style.display = "none";
+            return;
+        }
+
+        emptyState.style.display = "none";
+        table.style.display = "table";
+
+        const serviceCount = metrics.length;
+        const averageScore = Math.round(
+            metrics.reduce((sum, metric) => sum + Number(metric.qualityScore || 0), 0) / serviceCount
+        );
+        const atRiskCount = metrics.filter(metric => Number(metric.qualityScore || 0) < 75).length;
+
+        document.getElementById("service-count").textContent = String(serviceCount);
+        document.getElementById("average-score").textContent = String(averageScore);
+        document.getElementById("at-risk-count").textContent = String(atRiskCount);
+
+        metrics
+            .sort((left, right) => Number(left.qualityScore || 0) - Number(right.qualityScore || 0))
+            .forEach(metric => {
+                const row = document.createElement("tr");
+                const score = Number(metric.qualityScore || 0);
+                const notes = Array.isArray(metric.notes) ? metric.notes.join(", ") : "";
+
+                row.innerHTML = `
+                    <td>${safe(metric.repository)}</td>
+                    <td>${safe(metric.service)}</td>
+                    <td>${safe(metric.team)}</td>
+                    <td class="${scoreClass(score)}">${score}</td>
+                    <td>${safe(notes)}</td>
+                    <td>${safe(metric.branch)}</td>
+                    <td>${safe(metric.runId)}</td>
+                    <td class="timestamp">${safe(metric.timestamp)}</td>
+                `;
+
+                body.appendChild(row);
+            });
+    }
+
+    fetch("metrics.json")
+        .then(response => response.json())
+        .then(render)
+        .catch(error => {
+            console.error("Failed to load metrics.json", error);
+            render([]);
+        });
+</script>
+</body>
+</html>

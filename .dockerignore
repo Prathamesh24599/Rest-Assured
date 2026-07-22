@@ -1,0 +1,13 @@
+.git
+.github
+target
+docker-test-output
+logs
+*.log
+github-step-summary.md
+.idea
+.vscode
+.DS_Store
+.env
+*.env
+secrets.properties

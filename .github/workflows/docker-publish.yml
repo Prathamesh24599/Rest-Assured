@@ -1,0 +1,121 @@
+name: Publish Docker Image
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+  security-events: write
+
+env:
+  IMAGE_NAME: api-automation-tests
+
+jobs:
+  publish:
+    name: Build and publish multi-architecture Docker image
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set image metadata
+        id: metadata
+        shell: bash
+        run: |
+          REPOSITORY_OWNER="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          REPOSITORY_NAME="$(echo "${{ github.event.repository.name }}" | tr '[:upper:]' '[:lower:]')"
+
+          IMAGE_ID="ghcr.io/${REPOSITORY_OWNER}/${REPOSITORY_NAME}/${IMAGE_NAME}"
+
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          elif [[ "${GITHUB_REF_NAME}" == "main" || "${GITHUB_REF_NAME}" == "master" ]]; then
+            VERSION="latest"
+          else
+            VERSION="${GITHUB_SHA::7}"
+          fi
+
+          echo "image_id=${IMAGE_ID}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GitHub Container Registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build local smoke-test image
+        run: |
+          docker build \
+            --build-arg USER_ID=1000 \
+            --build-arg GROUP_ID=1000 \
+            -t api-automation-tests-smoke:${{ github.sha }} \
+            .
+
+      - name: Smoke test Docker image
+        env:
+          API_BASE_URI: ${{ secrets.API_BASE_URI }}
+          API_AUTH_USERNAME: ${{ secrets.API_AUTH_USERNAME }}
+          API_AUTH_PASSWORD: ${{ secrets.API_AUTH_PASSWORD }}
+        run: |
+          docker run --rm \
+            -e API_BASE_URI="${API_BASE_URI}" \
+            -e API_AUTH_USERNAME="${API_AUTH_USERNAME}" \
+            -e API_AUTH_PASSWORD="${API_AUTH_PASSWORD}" \
+            api-automation-tests-smoke:${{ github.sha }} \
+            mvn clean test -Papi-smoke -Denv=local
+
+      - name: Scan Docker image with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: api-automation-tests-smoke:${{ github.sha }}
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: "0"
+
+      - name: Scan Docker image with Trivy SARIF
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: api-automation-tests-smoke:${{ github.sha }}
+          format: sarif
+          output: trivy-results.sarif
+          severity: CRITICAL,HIGH
+          exit-code: "0"
+
+      - name: Upload Trivy SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-results.sarif
+
+      - name: Build and push multi-architecture image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64,linux/arm64
+          build-args: |
+            USER_ID=1000
+            GROUP_ID=1000
+          tags: |
+            ${{ steps.metadata.outputs.image_id }}:${{ steps.metadata.outputs.version }}
+            ${{ steps.metadata.outputs.image_id }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Print image details
+        run: |
+          echo "Published multi-architecture image:"
+          echo "${{ steps.metadata.outputs.image_id }}:${{ steps.metadata.outputs.version }}"
+          echo "${{ steps.metadata.outputs.image_id }}:${{ github.sha }}"

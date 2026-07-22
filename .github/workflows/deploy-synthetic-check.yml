@@ -1,0 +1,51 @@
+name: Post Deployment Synthetic Check
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_environment:
+        description: "Environment to validate"
+        required: true
+        default: "stage"
+        type: choice
+        options:
+          - qa
+          - stage
+          - prod
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic:
+    name: Run post-deployment synthetic checks
+    runs-on: ubuntu-latest
+
+    environment:
+      name: ${{ inputs.target_environment }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up k6
+        uses: grafana/setup-k6-action@v1
+
+      - name: Resolve base URI
+        id: config
+        shell: bash
+        run: |
+          if [ "${{ inputs.target_environment }}" = "prod" ]; then
+            echo "base_uri=${{ secrets.PROD_API_BASE_URI }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ inputs.target_environment }}" = "stage" ]; then
+            echo "base_uri=${{ secrets.STAGE_API_BASE_URI }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "base_uri=${{ secrets.API_BASE_URI }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run synthetic health check
+        uses: grafana/run-k6-action@v1
+        with:
+          path: synthetics/api-health-check.js
+        env:
+          API_BASE_URI: ${{ steps.config.outputs.base_uri }}

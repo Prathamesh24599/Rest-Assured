@@ -1,0 +1,32 @@
+[
+  {
+    "name": "Infrastructure Failure",
+    "matchedStatuses": ["broken"],
+    "messageRegex": ".*(timeout|connection reset|connection refused|UnknownHost|network|SSL|broken pipe).*"
+  },
+  {
+    "name": "Configuration Failure",
+    "matchedStatuses": ["broken"],
+    "messageRegex": ".*(Required API configuration|Invalid env|Invalid API base URI|configuration).*"
+  },
+  {
+    "name": "Authentication Failure",
+    "matchedStatuses": ["failed", "broken"],
+    "messageRegex": ".*(401|403|Unauthorized|Forbidden|token|auth|authentication).*"
+  },
+  {
+    "name": "Contract Failure",
+    "matchedStatuses": ["failed"],
+    "messageRegex": ".*(schema|contract|OpenAPI|JsonSchema|validation).*"
+  },
+  {
+    "name": "Slow API Failure",
+    "matchedStatuses": ["failed", "broken"],
+    "messageRegex": ".*(SLOW API REQUEST|slow request|threshold).*"
+  },
+  {
+    "name": "Assertion Failure",
+    "matchedStatuses": ["failed"],
+    "messageRegex": ".*(AssertionError|expected|Expected|assert|Assert).*"
+  }
+]

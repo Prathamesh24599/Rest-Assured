@@ -1,0 +1,18 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Booking Created Response",
+  "type": "object",
+  "required": [
+    "bookingid",
+    "booking"
+  ],
+  "properties": {
+    "bookingid": {
+      "type": "integer"
+    },
+    "booking": {
+      "$ref": "booking-response-schema.json"
+    }
+  },
+  "additionalProperties": true
+}
